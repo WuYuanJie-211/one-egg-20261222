@@ -2,6 +2,7 @@
 """Write the one-egg breakfast entry to /output/entry.txt."""
 
 import os
+import tempfile
 
 ENTRY = (
     "Fry one egg directly in a spoonful of chili crisp instead of plain "
@@ -10,16 +11,35 @@ ENTRY = (
 )
 
 
+def validate(entry: str) -> None:
+    """Fail fast if the entry would break the bounty contract."""
+    if not 1 <= len(entry) <= 199:
+        raise ValueError(f"entry length {len(entry)} outside 1-199 gate")
+    if "\n" in entry or "\r" in entry:
+        raise ValueError("entry must be a single line")
+    if entry != entry.strip():
+        raise ValueError("entry must not have leading/trailing whitespace")
+
+
 def main() -> int:
-    if not 1 <= len(ENTRY) <= 199:
-        raise ValueError(f"entry length {len(ENTRY)} outside 1-199 gate")
+    validate(ENTRY)
     os.makedirs("/output", exist_ok=True)
     path = "/output/entry.txt"
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write(ENTRY + "\n")
-    # Guarantee mode 0644 regardless of the caller's umask or a
-    # pre-existing file with different permissions.
-    os.chmod(path, 0o644)
+    # Atomic write: build the file beside its target, fix its mode,
+    # then rename over any previous entry so a reader never sees a
+    # half-written file and the result is 0644 regardless of umask.
+    fd, tmp = tempfile.mkstemp(dir="/output", prefix=".entry-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(ENTRY + "\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return 0
 
 

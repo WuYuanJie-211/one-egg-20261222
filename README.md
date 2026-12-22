@@ -14,6 +14,12 @@ python3 main.py
 ```
 
 This writes the entry text to `/output/entry.txt` (creating `/output`
-if needed, mode `0644`, one trailing newline, exit code 0). It uses
+if needed, mode `0644`, one trailing newline, exit code 0). Before
+writing, the entry is validated against the bounty contract: a single
+line, no leading/trailing whitespace, and 1–199 characters (the entry
+is 156). The write itself is atomic — the text lands in a temporary
+file inside `/output`, is chmodded to `0644`, then renamed over any
+previous entry — so a reader never sees a half-written file. It uses
 only the Python 3 standard library, is deterministic, and never
-writes into the repository itself.
+writes into the repository itself, which keeps it safe to run from a
+read-only checkout.
